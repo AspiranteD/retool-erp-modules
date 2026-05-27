@@ -1,5 +1,5 @@
-﻿# Retool ERP Modules
-> **Portfolio context:** Extracted from founder-led production systems — multi-marketplace inventory, orders, and warehouse execution. **[Full portfolio](https://github.com/AspiranteD)** · [aspiranted.github.io](https://aspiranted.github.io)
+# Retool ERP Modules
+> **Portfolio context:** Extracted from founder-led production systems � multi-marketplace inventory, orders, and warehouse execution. **[Full portfolio](https://github.com/AspiranteD/AspiranteD)** � [aspiranted.github.io](https://aspiranted.github.io)
 
 Production CI/CD tooling and business logic patterns extracted from a full-scale internal ERP built on Retool (134 SQL queries, 143 JS scripts, 8 Python tools).
 
@@ -7,16 +7,16 @@ Production CI/CD tooling and business logic patterns extracted from a full-scale
 
 ```
 src/
-├── validator/
-│   ├── sql_validator.py      # SQL query validation for platform deployment
-│   └── js_validator.py       # JS script validation for platform deployment
-├── sync/
-│   └── comparator.py         # Deployed state vs local files comparison
-└── patterns/
-    ├── sql/
-    │   └── order_state_machine.py  # Order transitions + availability management
-    └── js/
-        └── helpers.py         # Shared utility functions (phone, dates, decimals)
++-- validator/
+�   +-- sql_validator.py      # SQL query validation for platform deployment
+�   +-- js_validator.py       # JS script validation for platform deployment
++-- sync/
+�   +-- comparator.py         # Deployed state vs local files comparison
++-- patterns/
+    +-- sql/
+    �   +-- order_state_machine.py  # Order transitions + availability management
+    +-- js/
+        +-- helpers.py         # Shared utility functions (phone, dates, decimals)
 ```
 
 ## Key Technical Features
@@ -30,7 +30,7 @@ CI/CD-ready validation for SQL queries deployed to low-code platforms:
 - **Parameter format validation**: ensures `{{ name }}` format with proper spacing
 - **Naming conventions**: enforces `q_` prefix for queries
 - **Best practices**: warns about `SELECT *` and missing `LIMIT`
-- **Encoding safety**: detects accented characters (á, é, ñ) in comments that cause issues between UTF-8/Latin1 systems
+- **Encoding safety**: detects accented characters (�, �, �) in comments that cause issues between UTF-8/Latin1 systems
 - **Structured results**: `ValidationResult` dataclass for programmatic CI integration
 
 ### JS Validator (`src/validator/js_validator.py`)
@@ -49,7 +49,7 @@ Compares deployed platform state against local development files:
 
 - Loads platform inventory JSON (exported from the deployed system)
 - Scans local directories for `.sql` and `.js` files
-- Cross-references with name mapping tables (local path → platform name)
+- Cross-references with name mapping tables (local path ? platform name)
 - Produces structured `SyncReport`:
   - **Synchronized**: exist in both places
   - **Only in platform**: deployed but no local file
@@ -62,7 +62,7 @@ Compares deployed platform state against local development files:
 
 Complex order state transitions with inventory side effects:
 
-- **5 warehouse states**: BUSCAR → ENCONTRADO → PREPARADO → ESPERANDO → CANCELAR
+- **5 warehouse states**: BUSCAR ? ENCONTRADO ? PREPARADO ? ESPERANDO ? CANCELAR
 - **Availability management**:
   - Transition TO CANCELAR: restore item availability (only if no sale AND no other active order uses the item)
   - Transition FROM CANCELAR: reserve item (available=false)
@@ -82,7 +82,7 @@ Utility functions shared across 20+ ERP scripts:
 
 - **Phone formatting**: Spain prefix (+34) with intelligent prefix detection
 - **Date/time SQL formatting**: YYYY-MM-DD and HH:MM:SS conversion
-- **Decimal handling**: comma/dot normalization for Spanish locale (4,50 ↔ 4.50)
+- **Decimal handling**: comma/dot normalization for Spanish locale (4,50 ? 4.50)
 - **Condition validation**: CON_TARA and PARA_PIEZAS require 50+ character descriptions
 - **Save button state**: disable logic for defect condition modals
 
