@@ -1,139 +1,102 @@
 # Retool ERP Modules
 
-[![Retool](https://img.shields.io/badge/Built_with-Retool-3D3D3D?logo=retool&logoColor=white)](https://retool.com)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![JavaScript](https://img.shields.io/badge/Transformers-JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+Production CI/CD tooling and business logic patterns extracted from a full-scale internal ERP built on Retool (134 SQL queries, 143 JS scripts, 8 Python tools).
 
-Internal ERP dashboards for a multi-platform resale operation. Covers the full business lifecycle — from receiving Amazon truckload manifests through listing on multiple marketplaces to fulfillment and financial analytics. The system includes **20+ SQL queries**, **8 JavaScript transformers/actions**, and manages inventory, orders, sales analytics, and operations monitoring.
-
-> **Note:** This repository contains the SQL queries, JavaScript transformers, and documentation that power Retool dashboards. Since Retool is a low-code platform, the visual components (tables, charts, forms) are configured within Retool's UI and are not represented as code here.
-
----
-
-## Dashboard Screenshots
-
-| Module | Description |
-|--------|-------------|
-| **Inventory Overview** | Searchable table of all items with LPN tracking, listing status badges, enrichment progress indicators, and batch filtering. Cards at the top show total items, available stock, and items needing enrichment. |
-| **Order Management** | Active orders sorted by urgency with color-coded SLA indicators. Status breakdown cards (pending, confirmed, shipped) and one-click access to shipping queue. |
-| **Revenue Dashboard** | Daily revenue line chart with 7-day and 30-day rolling averages overlaid. Platform toggle for filtering. Stat cards showing today's revenue, MTD total, and growth percentage. |
-| **Margin Analysis** | Margin distribution histogram with drill-down by batch, platform, or category. Color-coded margin labels and detailed cost breakdown per item. |
-| **Pricing Optimizer** | Side-by-side current vs. suggested prices with confidence indicators. Strategy selector (aggressive, conservative, dynamic) and bulk update actions. |
-| **Conversion Funnel** | Funnel visualization showing listed → viewed → favorited → messaged → sold flow, segmented by platform and category. |
-
----
-
-## Module Overview
-
-| Module | Queries | Transformers | Purpose |
-|--------|---------|-------------|---------|
-| **Inventory** | 4 | 2 | Item tracking, batch analysis, enrichment pipeline, stock valuation |
-| **Orders** | 4 | 2 | Order management, shipping queue, status tracking, order lifecycle |
-| **Sales** | 4 | 2 | Revenue analysis, monthly P&L, margins, platform comparison |
-| **Operations** | 4 | 1 | Listing performance, scraping pipeline, enrichment progress, account health |
-| **Analytics** | 4 | 1 | Conversion funnel, sales velocity, category insights, price optimization |
-
----
-
-## Key Metrics Tracked
-
-- **Inventory**: Total items, availability rate, enrichment completion, stock valuation (multi-method)
-- **Orders**: Active orders, SLA compliance (ship within 48h), order lifecycle duration
-- **Revenue**: Daily/monthly revenue, rolling averages, YTD totals, MoM growth
-- **Margins**: Gross margin per item/batch/platform, ROI per truckload, cost breakdown
-- **Engagement**: Views, favorites, conversations per listing, conversion rates
-- **Velocity**: Average days to sell by category/price range, sell-through rates
-- **Health**: Platform ban rates, cancellation rates, shipping SLA adherence
-
----
-
-## Repository Structure
+## Architecture
 
 ```
-retool-erp-modules/
-├── sql/
-│   ├── inventory/          # 4 queries: overview, batch, enrichment, valuation
-│   ├── orders/             # 4 queries: active, status, shipments, timeline
-│   ├── sales/              # 4 queries: revenue, monthly P&L, margins, platforms
-│   ├── operations/         # 4 queries: listings, scraping, enrichment, health
-│   └── analytics/          # 4 queries: funnel, velocity, categories, pricing
-├── js/
-│   ├── transformers/       # 5 transformers: currency, badges, margins, dates, CSV
-│   ├── actions/            # 3 actions: bulk pricing, shipping, enrichment
-│   └── validators/         # 2 validators: LPN format, price rules
-├── docs/
-│   ├── architecture.md     # System architecture and data flow
-│   └── module_guide.md     # Detailed guide per dashboard module
-├── .gitignore
-└── README.md
+src/
+├── validator/
+│   ├── sql_validator.py      # SQL query validation for platform deployment
+│   └── js_validator.py       # JS script validation for platform deployment
+├── sync/
+│   └── comparator.py         # Deployed state vs local files comparison
+└── patterns/
+    ├── sql/
+    │   └── order_state_machine.py  # Order transitions + availability management
+    └── js/
+        └── helpers.py         # Shared utility functions (phone, dates, decimals)
 ```
 
----
+## Key Technical Features
 
-## SQL Highlights
+### SQL Validator (`src/validator/sql_validator.py`)
 
-The queries make extensive use of PostgreSQL features:
+CI/CD-ready validation for SQL queries deployed to low-code platforms:
 
-- **CTEs** for multi-step aggregations and readable query composition
-- **Window functions** (`ROW_NUMBER`, `RANK`, `NTILE`, `LAG`, running `SUM`) for rankings, trends, and comparisons
-- **`FILTER (WHERE ...)`** clauses for conditional aggregation without `CASE` nesting
-- **`PERCENTILE_CONT`** for median calculations in valuation and velocity analysis
-- **Parameterized variables** (`{{ variable }}`) for Retool's template engine
-- **`CASE` expressions** for status mapping and dynamic column behavior
-- **Date arithmetic** with `INTERVAL`, `EXTRACT`, and `DATE_TRUNC` for time-based analysis
+- **Template params in comments**: detects `{{ }}` inside SQL comments - the platform interprets these as real parameter dependencies even in comments, causing phantom dependency chains and circular reference errors
+- **Balanced parentheses/quotes**: catches syntax errors before deployment
+- **Parameter format validation**: ensures `{{ name }}` format with proper spacing
+- **Naming conventions**: enforces `q_` prefix for queries
+- **Best practices**: warns about `SELECT *` and missing `LIMIT`
+- **Encoding safety**: detects accented characters (á, é, ñ) in comments that cause issues between UTF-8/Latin1 systems
+- **Structured results**: `ValidationResult` dataclass for programmatic CI integration
 
----
+### JS Validator (`src/validator/js_validator.py`)
 
-## JavaScript Highlights
+Platform-specific JavaScript validation:
 
-Transformers and actions are designed for Retool's runtime:
+- **Template params in comments**: same phantom dependency issue as SQL
+- **Function return detection**: `return myFunction` causes "Could not clone result" - the platform cannot serialize function references
+- **Notification API**: detects positional args `showNotification("msg", "error")` which fail silently - must use object syntax `{title, description, notificationType}`
+- **Modal API**: only `.show()` / `.hide()` work - detects `.open()`, `.close()`, `.setHidden()` which silently fail
+- **Naming conventions**: `s_` for scripts, `tf_` for transformers
 
-- **`Intl.NumberFormat`** for locale-aware currency formatting (EUR/USD)
-- **JSDoc** annotations for self-documenting code
-- **Batch processing** with configurable chunk sizes for API calls
-- **Error handling** with detailed result summaries (success/skipped/failed)
-- **Excel-compatible CSV export** with UTF-8 BOM and proper escaping
+### Sync Comparator (`src/sync/comparator.py`)
 
----
+Compares deployed platform state against local development files:
 
-## Design Decisions
+- Loads platform inventory JSON (exported from the deployed system)
+- Scans local directories for `.sql` and `.js` files
+- Cross-references with name mapping tables (local path → platform name)
+- Produces structured `SyncReport`:
+  - **Synchronized**: exist in both places
+  - **Only in platform**: deployed but no local file
+  - **Only in local**: developed but not deployed (ACTION NEEDED)
+  - **Unmapped**: local files missing from mapping table
+- Groups UI components by screen and type
+- Generates Markdown reports for team review
 
-### Why Retool?
+### Order State Machine (`src/patterns/sql/order_state_machine.py`)
 
-1. **Speed of iteration**: Building dashboards with drag-and-drop components while writing custom SQL/JS where needed offers the best balance between flexibility and velocity for a small team.
-2. **Direct database access**: Retool connects directly to PostgreSQL, eliminating the need for a separate API layer for read operations.
-3. **Built-in permissions**: Retool's role-based access control handles user management without custom auth code.
-4. **Cost-effective**: For internal tooling with <10 users, Retool's free tier covers the use case.
+Complex order state transitions with inventory side effects:
 
-### Query Optimization Strategies
+- **5 warehouse states**: BUSCAR → ENCONTRADO → PREPARADO → ESPERANDO → CANCELAR
+- **Availability management**:
+  - Transition TO CANCELAR: restore item availability (only if no sale AND no other active order uses the item)
+  - Transition FROM CANCELAR: reserve item (available=false)
+  - Normal transitions: no availability change
+- **Substitution wizard** (multi-step validation):
+  1. Same-item check
+  2. Original must exist in order
+  3. New must not be duplicate in same order
+  4. New must not be reserved in another active order
+  5. Price difference calculation (>70% triggers warning)
+  6. Weight difference tracking (for shipping label updates)
+- **Health status calculator**: OPTIMAL / WARNING / CRITICAL based on overdue search count and expiring-today thresholds
 
-- **Pagination**: All list queries use `LIMIT/OFFSET` with configurable page sizes to avoid loading full tables.
-- **Conditional filtering**: Filters use `{{ filter }} = 'all' OR column = {{ filter }}` pattern so a single query handles both filtered and unfiltered states.
-- **Indexed columns**: Queries are designed around indexed columns (`lpn`, `id_a2z`, `platform`, `status`, `created_at`).
-- **Aggregate pre-computation**: Heavy aggregations (monthly P&L, category performance) use CTEs to compute intermediate results once.
+### Shared Helpers (`src/patterns/js/helpers.py`)
 
-### Real-time vs. Batch Analytics
+Utility functions shared across 20+ ERP scripts:
 
-| Type | Queries | Refresh |
-|------|---------|---------|
-| **Real-time** | Active orders, shipping queue, account health | 2–5 min auto-refresh |
-| **Near-real-time** | Inventory overview, enrichment progress | 5–10 min auto-refresh |
-| **Batch** | Revenue, margins, funnel, velocity, pricing | On-demand with optional caching |
+- **Phone formatting**: Spain prefix (+34) with intelligent prefix detection
+- **Date/time SQL formatting**: YYYY-MM-DD and HH:MM:SS conversion
+- **Decimal handling**: comma/dot normalization for Spanish locale (4,50 ↔ 4.50)
+- **Condition validation**: CON_TARA and PARA_PIEZAS require 50+ character descriptions
+- **Save button state**: disable logic for defect condition modals
 
-The split is intentional: operational queries (orders, shipping) need freshness for SLA compliance, while analytical queries (margins, funnel) can tolerate staleness to reduce database load.
+## Testing
 
----
+```bash
+pip install -r requirements.txt
+python -m pytest tests/ -v
+```
 
-## Related Repositories
-
-| Repository | Description |
-|------------|-------------|
-| [reusalia-backend](https://github.com/AspiranteD/reusalia-backend) | FastAPI backend: REST API, scraping pipelines, AI enrichment |
-| [inventory-management-system](https://github.com/AspiranteD/inventory-management-system) | React + TypeScript frontend for inventory management |
-
----
-
-## License
-
-MIT
+**122 tests** covering:
+- SQL validation (syntax, params, comments, encoding, naming, best practices)
+- JS validation (function returns, notification API, modal API, naming)
+- Sync comparison (queries, scripts, UI components, mappings, Markdown reports)
+- Order state machine (all transition paths, availability side effects, boundary cases)
+- Substitution validation (all error paths, price/weight warnings)
+- Health status (thresholds, boundary conditions, color mapping)
+- Helpers (phone formatting, date/time, decimals, condition validation)
